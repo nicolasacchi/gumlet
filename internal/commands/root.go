@@ -1,6 +1,10 @@
 package commands
 
 import (
+	"errors"
+	"fmt"
+	"io"
+
 	cliout "github.com/nicolasacchi/clicore/output"
 	"github.com/nicolasacchi/gumlet/internal/client"
 	"github.com/nicolasacchi/gumlet/internal/config"
@@ -40,7 +44,18 @@ func SetVersion(v string) {
 }
 
 func Execute() error {
-	return rootCmd.Execute()
+	err := rootCmd.Execute()
+	return handleDryRun(rootCmd.OutOrStdout(), err)
+}
+
+// handleDryRun turns a client DryRunError into a printed preview and exit 0.
+func handleDryRun(w io.Writer, err error) error {
+	var dre *client.DryRunError
+	if errors.As(err, &dre) {
+		fmt.Fprintln(w, dre.Describe())
+		return nil
+	}
+	return err
 }
 
 func getClient(cmd *cobra.Command) (*client.Client, error) {
@@ -48,7 +63,9 @@ func getClient(cmd *cobra.Command) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return client.New(apiKey, "", verboseFlag), nil
+	c := client.New(apiKey, "", verboseFlag)
+	c.SetDryRun(dryRunFlag)
+	return c, nil
 }
 
 func getSubdomain() string {
