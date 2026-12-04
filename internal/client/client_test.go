@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -155,5 +156,121 @@ func TestHumanBytes(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("humanBytes(%d) = %q, want %q", tt.input, got, tt.want)
 		}
+	}
+}
+
+func TestDryRun_BlocksWritesAllowsReads(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	c := New("k", srv.URL, false)
+	c.SetDryRun(true)
+	ctx := context.Background()
+
+	var dre *DryRunError
+	if _, err := c.Post(ctx, "/x", map[string]string{"a": "b"}); !errors.As(err, &dre) {
+		t.Fatalf("Post: want DryRunError, got %v", err)
+	}
+	if err := c.Delete(ctx, "/x"); !errors.As(err, &dre) {
+		t.Fatalf("Delete: want DryRunError, got %v", err)
+	}
+	if hits != 0 {
+		t.Fatalf("writes reached server: %d", hits)
+	}
+	if _, err := c.Get(ctx, "/x", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.PostRead(ctx, "/q", map[string]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 2 {
+		t.Fatalf("reads: got %d hits, want 2", hits)
+	}
+}
+
+func fastClient(url string) *Client {
+	c := New("k", url, false)
+	c.maxRetries = 2
+	return c
+}
+
+func TestRetry_PostNotRetriedOn5xx(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(502)
+	}))
+	defer srv.Close()
+	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err == nil {
+		t.Fatal("want error")
+	}
+	if hits != 1 {
+		t.Fatalf("POST 502 sent %d times, want 1", hits)
+	}
+}
+
+func TestRetry_PostNotRetriedOnNetworkError(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		hj, _ := w.(http.Hijacker)
+		conn, _, _ := hj.Hijack()
+		conn.Close()
+	}))
+	defer srv.Close()
+	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err == nil {
+		t.Fatal("want error")
+	}
+	if hits != 1 {
+		t.Fatalf("POST network error sent %d times, want 1", hits)
+	}
+}
+
+func TestRetry_PostReadRetriedOn5xx(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if hits == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(503)
+			return
+		}
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	if _, err := fastClient(srv.URL).PostRead(context.Background(), "/q", map[string]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 2 {
+		t.Fatalf("got %d hits, want 2", hits)
+	}
+}
+
+func TestRetry_429RetriedForPost(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if hits == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(429)
+			return
+		}
+		w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 2 {
+		t.Fatalf("got %d hits, want 2", hits)
+	}
+}
+
+func TestRetryDelay_RetryAfterCapped(t *testing.T) {
+	if d := retryDelay(0, "3600"); d != MaxRetryAfter {
+		t.Fatalf("got %s, want %s", d, MaxRetryAfter)
 	}
 }

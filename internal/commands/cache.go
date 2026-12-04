@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -202,6 +203,10 @@ func batchPurge(ctx context.Context, c *client.Client, subdomain string, urls []
 
 		_, err := c.Post(ctx, fmt.Sprintf("v1/purge/%s", subdomain), body)
 		if err != nil {
+			var dre *client.DryRunError
+			if errors.As(err, &dre) {
+				return nil, err
+			}
 			// Mark all URLs in this batch as failed
 			for _, u := range batch {
 				allResults = append(allResults, PurgeResult{

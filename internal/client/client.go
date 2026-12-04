@@ -24,8 +24,35 @@ const (
 	Timeout        = 30 * time.Second
 )
 
+// MaxRetryAfter caps how long a Retry-After header can make us wait.
+const MaxRetryAfter = 60 * time.Second
+
+// DefaultTransport, when non-nil, is used by New for every client (tests inject
+// a fake transport here so no real network call is made).
+var DefaultTransport http.RoundTripper
+
+// DryRunError is returned instead of sending a state-changing request when the
+// client is in dry-run mode. Callers print Describe() and exit 0.
+type DryRunError struct {
+	Method string
+	Path   string
+	Body   string
+}
+
+func (e *DryRunError) Error() string { return "dry-run: " + e.Describe() }
+
+// Describe renders the intended mutation.
+func (e *DryRunError) Describe() string {
+	s := fmt.Sprintf("--dry-run: would send %s %s", e.Method, e.Path)
+	if e.Body != "" {
+		s += " " + e.Body
+	}
+	return s + ", no changes made"
+}
+
 type Client struct {
 	http       *http.Client
+	dryRun     bool
 	apiKey     string
 	baseURL    string
 	verbose    bool
@@ -36,8 +63,12 @@ func New(apiKey, baseURL string, verbose bool) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
+	hc := &http.Client{Timeout: Timeout}
+	if DefaultTransport != nil {
+		hc.Transport = DefaultTransport
+	}
 	return &Client{
-		http:       &http.Client{Timeout: Timeout},
+		http:       hc,
 		apiKey:     apiKey,
 		baseURL:    strings.TrimRight(baseURL, "/"),
 		verbose:    verbose,
@@ -45,22 +76,55 @@ func New(apiKey, baseURL string, verbose bool) *Client {
 	}
 }
 
+// SetDryRun makes every state-changing request return a *DryRunError instead
+// of being sent. Reads (including read-only POSTs) are unaffected.
+func (c *Client) SetDryRun(v bool) { c.dryRun = v }
+
 // Get performs a GET request and returns the response body as raw JSON.
 func (c *Client) Get(ctx context.Context, path string, params url.Values) (json.RawMessage, error) {
 	u := c.buildURL(path, params)
-	return c.doRequest(ctx, http.MethodGet, u, nil)
+	return c.doRequest(ctx, http.MethodGet, u, nil, false)
 }
 
-// Post performs a POST request with a JSON body.
+// Post performs a state-changing POST with a JSON body. It is honoured by
+// dry-run and is never retried on network errors or 5xx.
 func (c *Client) Post(ctx context.Context, path string, body any) (json.RawMessage, error) {
 	u := c.buildURL(path, nil)
-	return c.doJSON(ctx, http.MethodPost, u, body)
+	return c.doJSON(ctx, http.MethodPost, u, body, false)
+}
+
+// PostRead performs a read-only POST (query/aggregate endpoint). It is sent
+// under --dry-run and may be retried like a GET.
+func (c *Client) PostRead(ctx context.Context, path string, body any) (json.RawMessage, error) {
+	u := c.buildURL(path, nil)
+	return c.doJSON(ctx, http.MethodPost, u, body, true)
+}
+
+// isIdempotent reports whether a request may be retried after a network error
+// or a 5xx: idempotent methods and POSTs explicitly marked read-only.
+func isIdempotent(method string, readOnly bool) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete, http.MethodOptions:
+		return true
+	}
+	return method == http.MethodPost && readOnly
+}
+
+// isWrite reports whether a request changes remote state.
+func isWrite(method string, readOnly bool) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	case http.MethodPost:
+		return !readOnly
+	}
+	return true
 }
 
 // Delete performs a DELETE request.
 func (c *Client) Delete(ctx context.Context, path string) error {
 	u := c.buildURL(path, nil)
-	_, err := c.doRequest(ctx, http.MethodDelete, u, nil)
+	_, err := c.doRequest(ctx, http.MethodDelete, u, nil, false)
 	return err
 }
 
@@ -85,15 +149,15 @@ func (c *Client) buildURL(path string, params url.Values) string {
 	return u
 }
 
-func (c *Client) doJSON(ctx context.Context, method, rawURL string, body any) (json.RawMessage, error) {
+func (c *Client) doJSON(ctx context.Context, method, rawURL string, body any, readOnly bool) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(body); err != nil {
 		return nil, fmt.Errorf("encode request body: %w", err)
 	}
-	return c.doRequest(ctx, method, rawURL, &buf)
+	return c.doRequest(ctx, method, rawURL, &buf, readOnly)
 }
 
-func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.Reader) (json.RawMessage, error) {
+func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.Reader, readOnly bool) (json.RawMessage, error) {
 	var bodyBytes []byte
 	if body != nil {
 		var err error
@@ -101,6 +165,10 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 		if err != nil {
 			return nil, fmt.Errorf("read request body: %w", err)
 		}
+	}
+
+	if c.dryRun && isWrite(method, readOnly) {
+		return nil, &DryRunError{Method: method, Path: redact.URL(rawURL), Body: strings.TrimSpace(string(redact.Body(bodyBytes)))}
 	}
 
 	if c.verbose {
@@ -111,7 +179,7 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 	}
 
 	start := time.Now()
-	resp, err := c.doWithRetry(ctx, method, rawURL, bodyBytes)
+	resp, err := c.doWithRetry(ctx, method, rawURL, bodyBytes, isIdempotent(method, readOnly))
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +221,7 @@ func (c *Client) setHeaders(req *http.Request) {
 	}
 }
 
-func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyBytes []byte) (*http.Response, error) {
+func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyBytes []byte, idempotent bool) (*http.Response, error) {
 	var lastErr error
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		var bodyReader io.Reader
@@ -169,7 +237,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyByt
 		resp, err := c.http.Do(req)
 		if err != nil {
 			lastErr = fmt.Errorf("request failed: %w", err)
-			if attempt == c.maxRetries {
+			if !idempotent || attempt == c.maxRetries {
 				return nil, lastErr
 			}
 			delay := retryDelay(attempt, "")
@@ -184,15 +252,17 @@ func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyByt
 			}
 		}
 
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			resp.Body.Close()
+		retryable := resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && idempotent)
+		if retryable {
 			if attempt == c.maxRetries {
+				resp.Body.Close()
 				return nil, &APIError{
 					StatusCode: resp.StatusCode,
 					Title:      http.StatusText(resp.StatusCode),
 					Detail:     fmt.Sprintf("failed after %d retries", c.maxRetries),
 				}
 			}
+			resp.Body.Close()
 			delay := retryDelay(attempt, resp.Header.Get("Retry-After"))
 			if c.verbose {
 				fmt.Fprintf(os.Stderr, "! %d %s, retrying in %s (attempt %d/%d)\n",
@@ -244,7 +314,11 @@ func (c *Client) parseError(body []byte, statusCode int, rawURL string) *APIErro
 func retryDelay(attempt int, retryAfter string) time.Duration {
 	if retryAfter != "" {
 		if seconds, err := strconv.Atoi(retryAfter); err == nil && seconds > 0 {
-			return time.Duration(seconds) * time.Second
+			d := time.Duration(seconds) * time.Second
+			if d > MaxRetryAfter {
+				d = MaxRetryAfter
+			}
+			return d
 		}
 	}
 	base := time.Duration(math.Pow(2, float64(attempt))) * time.Second

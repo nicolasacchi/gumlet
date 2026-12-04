@@ -82,7 +82,7 @@ func runAnalytics(cmd *cobra.Command, analyticsType string) error {
 		},
 	}
 
-	data, err := c.Post(context.Background(), "v1/image/analytics", body)
+	data, err := c.PostRead(context.Background(), "v1/image/analytics", body)
 	if err != nil {
 		return err
 	}

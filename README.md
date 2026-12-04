@@ -75,7 +75,7 @@ Switch projects: `gumlet --project staging source list`
 | `--verbose` | `-v` | Print request/response details to stderr |
 | `--quiet` | `-q` | Suppress non-error output |
 | `--yes` / `--confirm` | | Confirm destructive operations (`source delete`, `cache purge`) |
-| `--dry-run` | | Print the intended mutation and exit without sending |
+| `--dry-run` | | Print the intended mutation and exit without sending; honoured by every state-changing verb (`source create/update/delete`, `cache purge`) at the client layer, reads still run |
 
 ## Output
 
