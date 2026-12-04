@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -160,9 +161,9 @@ func TestHumanBytes(t *testing.T) {
 }
 
 func TestDryRun_BlocksWritesAllowsReads(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
@@ -177,8 +178,8 @@ func TestDryRun_BlocksWritesAllowsReads(t *testing.T) {
 	if err := c.Delete(ctx, "/x"); !errors.As(err, &dre) {
 		t.Fatalf("Delete: want DryRunError, got %v", err)
 	}
-	if hits != 0 {
-		t.Fatalf("writes reached server: %d", hits)
+	if hits.Load() != 0 {
+		t.Fatalf("writes reached server: %d", hits.Load())
 	}
 	if _, err := c.Get(ctx, "/x", nil); err != nil {
 		t.Fatal(err)
@@ -186,8 +187,8 @@ func TestDryRun_BlocksWritesAllowsReads(t *testing.T) {
 	if _, err := c.PostRead(ctx, "/q", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
-	if hits != 2 {
-		t.Fatalf("reads: got %d hits, want 2", hits)
+	if hits.Load() != 2 {
+		t.Fatalf("reads: got %d hits, want 2", hits.Load())
 	}
 }
 
@@ -198,24 +199,24 @@ func fastClient(url string) *Client {
 }
 
 func TestRetry_PostNotRetriedOn5xx(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		w.WriteHeader(502)
 	}))
 	defer srv.Close()
 	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err == nil {
 		t.Fatal("want error")
 	}
-	if hits != 1 {
-		t.Fatalf("POST 502 sent %d times, want 1", hits)
+	if hits.Load() != 1 {
+		t.Fatalf("POST 502 sent %d times, want 1", hits.Load())
 	}
 }
 
 func TestRetry_PostNotRetriedOnNetworkError(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
+		hits.Add(1)
 		hj, _ := w.(http.Hijacker)
 		conn, _, _ := hj.Hijack()
 		conn.Close()
@@ -224,16 +225,16 @@ func TestRetry_PostNotRetriedOnNetworkError(t *testing.T) {
 	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err == nil {
 		t.Fatal("want error")
 	}
-	if hits != 1 {
-		t.Fatalf("POST network error sent %d times, want 1", hits)
+	if hits.Load() != 1 {
+		t.Fatalf("POST network error sent %d times, want 1", hits.Load())
 	}
 }
 
 func TestRetry_PostReadRetriedOn5xx(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		if hits == 1 {
+		hits.Add(1)
+		if hits.Load() == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(503)
 			return
@@ -244,16 +245,16 @@ func TestRetry_PostReadRetriedOn5xx(t *testing.T) {
 	if _, err := fastClient(srv.URL).PostRead(context.Background(), "/q", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
-	if hits != 2 {
-		t.Fatalf("got %d hits, want 2", hits)
+	if hits.Load() != 2 {
+		t.Fatalf("got %d hits, want 2", hits.Load())
 	}
 }
 
 func TestRetry_429RetriedForPost(t *testing.T) {
-	hits := 0
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		if hits == 1 {
+		hits.Add(1)
+		if hits.Load() == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(429)
 			return
@@ -264,8 +265,8 @@ func TestRetry_429RetriedForPost(t *testing.T) {
 	if _, err := fastClient(srv.URL).Post(context.Background(), "/x", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
-	if hits != 2 {
-		t.Fatalf("got %d hits, want 2", hits)
+	if hits.Load() != 2 {
+		t.Fatalf("got %d hits, want 2", hits.Load())
 	}
 }
 
