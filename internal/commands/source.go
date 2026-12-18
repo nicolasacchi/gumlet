@@ -174,6 +174,12 @@ var sourceUpdateCmd = &cobra.Command{
 			return err
 		}
 
+		if !dryRun() {
+			if err := requireConfirm(fmt.Sprintf("updating source %s", args[0])); err != nil {
+				return err
+			}
+		}
+
 		body := map[string]any{}
 		if sourceCreateName != "" {
 			body["name"] = sourceCreateName

@@ -37,6 +37,10 @@ var configAddCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
+		if dryRun() {
+			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would add project %q (key: %s), no changes made\n", name, config.MaskKey(configAPIKeyFlag))
+			return nil
+		}
 		if err := config.AddProject(name, configAPIKeyFlag, configSubdomainFlag); err != nil {
 			return err
 		}
@@ -53,6 +57,10 @@ var configRemoveCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
+		if dryRun() {
+			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would remove project %q, no changes made\n", name)
+			return nil
+		}
 		if err := config.RemoveProject(name); err != nil {
 			return err
 		}
@@ -104,6 +112,10 @@ var configUseCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
+		if dryRun() {
+			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would set default project to %q, no changes made\n", name)
+			return nil
+		}
 		if err := config.SetDefaultProject(name); err != nil {
 			return err
 		}

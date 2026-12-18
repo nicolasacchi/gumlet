@@ -74,8 +74,8 @@ Switch projects: `gumlet --project staging source list`
 | `--jq` | | Apply gjson path filter to JSON output |
 | `--verbose` | `-v` | Print request/response details to stderr |
 | `--quiet` | `-q` | Suppress non-error output |
-| `--yes` / `--confirm` | | Confirm destructive operations (`source delete`, `cache purge`) |
-| `--dry-run` | | Print the intended mutation and exit without sending; honoured by every state-changing verb (`source create/update/delete`, `cache purge`) at the client layer, reads still run |
+| `--yes` / `--confirm` | | Confirm destructive operations (`source update`, `source delete`, `cache purge`) |
+| `--dry-run` | | Print the intended mutation and exit without sending; honoured by every state-changing verb (`source create/update/delete`, `cache purge`) at the client layer, and by `config add/remove/use` (no file is written); reads still run |
 
 ## Output
 
@@ -107,7 +107,7 @@ gumlet source list --jq '#.{id:id,name:name}'  # Extract fields
 
 Fleet-canonical table (`clicore/cierrors.ExitCodeFor`). **Changed:** auth was `3`, now `2`; CLI usage errors surface via cobra (exit 1).
 
-Destructive verbs (`source delete`, `cache purge`) refuse unless `--yes`/`--confirm`
+Destructive verbs (`source update`, `source delete`, `cache purge`) refuse unless `--yes`/`--confirm`
 is passed (exit 6); `--dry-run` previews without sending. Automation must pass `--yes`.
 
 ## Commands
