@@ -94,7 +94,7 @@ Examples:
 			return printData("", b)
 		}
 
-		fmt.Fprintln(cmd.OutOrStdout(), result)
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), result)
 		return nil
 	},
 }
@@ -119,8 +119,8 @@ Example:
 
 		// Read and discard body to get accurate content-length
 		if resp.Body != nil {
-			io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
 		}
 
 		cacheStatus := resp.Header.Get("X-Gumlet-Cache")
@@ -150,16 +150,16 @@ Example:
 			return printData("transform.inspect", b)
 		}
 
-		fmt.Fprintf(cmd.OutOrStdout(), "Status:    %d\n", resp.StatusCode)
-		fmt.Fprintf(cmd.OutOrStdout(), "Cache:     %s\n", cacheStatus)
-		fmt.Fprintf(cmd.OutOrStdout(), "Format:    %s\n", contentType)
-		fmt.Fprintf(cmd.OutOrStdout(), "Size:      %s\n", sizeStr)
-		fmt.Fprintf(cmd.OutOrStdout(), "Response:  %dms\n", elapsed.Milliseconds())
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Status:    %d\n", resp.StatusCode)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Cache:     %s\n", cacheStatus)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Format:    %s\n", contentType)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Size:      %s\n", sizeStr)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Response:  %dms\n", elapsed.Milliseconds())
 
 		// Print additional Gumlet-specific headers if present
 		for _, h := range []string{"X-Gumlet-Process-Time", "X-Gumlet-Original-Size", "X-Gumlet-Optimized-Size"} {
 			if v := resp.Header.Get(h); v != "" {
-				fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", h+":", v)
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%-10s %s\n", h+":", v)
 			}
 		}
 

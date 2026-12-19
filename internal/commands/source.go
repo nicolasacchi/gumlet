@@ -37,9 +37,9 @@ func init() {
 	sourceCreateCmd.Flags().StringVar(&sourceCreateRegion, "region", "", "Region (for s3/do_spaces)")
 	sourceCreateCmd.Flags().StringVar(&sourceCreateAccessKey, "access-key", "", "Access key (for s3/do_spaces)")
 	sourceCreateCmd.Flags().StringVar(&sourceCreateSecretKey, "secret-key", "", "Secret key (for s3/do_spaces)")
-	sourceCreateCmd.MarkFlagRequired("name")
-	sourceCreateCmd.MarkFlagRequired("type")
-	sourceCreateCmd.MarkFlagRequired("namespace")
+	_ = sourceCreateCmd.MarkFlagRequired("name")
+	_ = sourceCreateCmd.MarkFlagRequired("type")
+	_ = sourceCreateCmd.MarkFlagRequired("namespace")
 
 	sourceUpdateCmd.Flags().StringVar(&sourceCreateName, "name", "", "New source name")
 	sourceUpdateCmd.Flags().StringVar(&sourceCreateOriginURL, "origin-url", "", "New origin URL")
@@ -54,7 +54,7 @@ var sourceListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all image sources",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
@@ -78,7 +78,7 @@ var sourceDescribeCmd = &cobra.Command{
 	Short: "Show details for a specific source",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
@@ -94,7 +94,7 @@ var sourceCreateCmd = &cobra.Command{
 	Use:   "create",
 	Short: "Create a new image source",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
@@ -169,7 +169,7 @@ var sourceUpdateCmd = &cobra.Command{
 	Short: "Update an existing source",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
@@ -201,12 +201,12 @@ var sourceDeleteCmd = &cobra.Command{
 	Short: "Delete a source",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
 		if dryRun() {
-			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would delete source %s, no changes made\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would delete source %s, no changes made\n", args[0])
 			return nil
 		}
 		if err := requireConfirm(fmt.Sprintf("deleting source %s", args[0])); err != nil {
@@ -216,7 +216,7 @@ var sourceDeleteCmd = &cobra.Command{
 			return err
 		}
 		if !quietFlag {
-			fmt.Fprintf(cmd.OutOrStdout(), "Source %s deleted\n", args[0])
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Source %s deleted\n", args[0])
 		}
 		return nil
 	},

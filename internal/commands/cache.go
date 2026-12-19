@@ -78,9 +78,9 @@ Examples:
 				data, _ := json.Marshal(results)
 				return printData("cache.purge", data)
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Would purge %d URL(s):\n", len(urls))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Would purge %d URL(s):\n", len(urls))
 			for _, u := range urls {
-				fmt.Fprintln(cmd.OutOrStdout(), "  "+u)
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "  "+u)
 			}
 			return nil
 		}
@@ -99,7 +99,7 @@ Examples:
 			}
 		}
 
-		c, err := getClient(cmd)
+		c, err := getClient()
 		if err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ func collectURLs(url, urls, file string, stdin bool, path, subdomain string) ([]
 		if err != nil {
 			return nil, fmt.Errorf("open file %s: %w", file, err)
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		scanner := bufio.NewScanner(f)
 		for scanner.Scan() {
 			add(scanner.Text())
