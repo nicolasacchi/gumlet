@@ -93,6 +93,25 @@ func TestGet_401(t *testing.T) {
 	}
 }
 
+func TestExitCodeValidationStatuses(t *testing.T) {
+	for _, status := range []int{400, 409, 422} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"message": "invalid"}`))
+		}))
+		c := New("k", srv.URL, false)
+		_, err := c.Get(context.Background(), "/test", nil)
+		srv.Close()
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			t.Fatalf("status %d: expected APIError, got %v", status, err)
+		}
+		if apiErr.ExitCode() != 3 {
+			t.Errorf("status %d: got exit code %d, want 3 (validation)", status, apiErr.ExitCode())
+		}
+	}
+}
+
 func TestDeleteNoContent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodDelete {

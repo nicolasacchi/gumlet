@@ -100,12 +100,12 @@ gumlet source list --jq '#.{id:id,name:name}'  # Extract fields
 | 0 | Success |
 | 1 | API or generic error |
 | 2 | Auth error (401/403) |
-| 3 | Validation (400) |
+| 3 | Validation (400, 409, 422) |
 | 4 | Not found (404) |
 | 5 | Rate limited (429) |
 | 6 | Write refused — confirmation required (`write_locked`); re-run with `--yes` |
 
-Fleet-canonical table (`clicore/cierrors.ExitCodeFor`). **Changed:** auth was `3`, now `2`; CLI usage errors surface via cobra (exit 1).
+Fleet-canonical table (`clicore/cierrors.ExitCodeFor`). **Changed:** auth was `3`, now `2`; HTTP 409 and 422 now exit `3` (were `1`); CLI usage errors surface via cobra (exit 1).
 
 Destructive verbs (`source update`, `source delete`, `cache purge`) refuse unless `--yes`/`--confirm`
 is passed (exit 6); `--dry-run` previews without sending. Automation must pass `--yes`.
