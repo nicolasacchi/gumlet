@@ -23,7 +23,7 @@ func init() {
 
 	configAddCmd.Flags().StringVar(&configAPIKeyFlag, "api-key", "", "API key for this project (required)")
 	configAddCmd.Flags().StringVar(&configSubdomainFlag, "subdomain", "", "Default subdomain for this project")
-	configAddCmd.MarkFlagRequired("api-key")
+	_ = configAddCmd.MarkFlagRequired("api-key")
 }
 
 var configCmd = &cobra.Command{
@@ -38,14 +38,14 @@ var configAddCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 		if dryRun() {
-			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would add project %q (key: %s), no changes made\n", name, config.MaskKey(configAPIKeyFlag))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would add project %q (key: %s), no changes made\n", name, config.MaskKey(configAPIKeyFlag))
 			return nil
 		}
 		if err := config.AddProject(name, configAPIKeyFlag, configSubdomainFlag); err != nil {
 			return err
 		}
 		if !quietFlag {
-			fmt.Fprintf(cmd.OutOrStdout(), "Project %q added (key: %s)\n", name, config.MaskKey(configAPIKeyFlag))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project %q added (key: %s)\n", name, config.MaskKey(configAPIKeyFlag))
 		}
 		return nil
 	},
@@ -58,14 +58,17 @@ var configRemoveCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 		if dryRun() {
-			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would remove project %q, no changes made\n", name)
+			if err := config.CheckProjectExists(name); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would remove project %q, no changes made\n", name)
 			return nil
 		}
 		if err := config.RemoveProject(name); err != nil {
 			return err
 		}
 		if !quietFlag {
-			fmt.Fprintf(cmd.OutOrStdout(), "Project %q removed\n", name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project %q removed\n", name)
 		}
 		return nil
 	},
@@ -80,9 +83,9 @@ var configListCmd = &cobra.Command{
 			return fmt.Errorf("no config file found — run 'gumlet config add' first")
 		}
 
-		if cfg.Projects == nil || len(cfg.Projects) == 0 {
+		if len(cfg.Projects) == 0 {
 			if !quietFlag {
-				fmt.Fprintln(cmd.OutOrStdout(), "No projects configured. Run 'gumlet config add <name> --api-key <key>' to add one.")
+				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No projects configured. Run 'gumlet config add <name> --api-key <key>' to add one.")
 			}
 			return nil
 		}
@@ -113,14 +116,17 @@ var configUseCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 		if dryRun() {
-			fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would set default project to %q, no changes made\n", name)
+			if err := config.CheckProjectExists(name); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would set default project to %q, no changes made\n", name)
 			return nil
 		}
 		if err := config.SetDefaultProject(name); err != nil {
 			return err
 		}
 		if !quietFlag {
-			fmt.Fprintf(cmd.OutOrStdout(), "Default project set to %q\n", name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Default project set to %q\n", name)
 		}
 		return nil
 	},
@@ -135,7 +141,7 @@ var configCurrentCmd = &cobra.Command{
 			return fmt.Errorf("no config file found")
 		}
 		if cfg.DefaultProject == "" {
-			fmt.Fprintln(cmd.OutOrStdout(), "No default project set")
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No default project set")
 			return nil
 		}
 		p := cfg.Projects[cfg.DefaultProject]
@@ -148,10 +154,10 @@ var configCurrentCmd = &cobra.Command{
 			data, _ := json.Marshal(row)
 			return printData("", data)
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "Project:   %s\n", cfg.DefaultProject)
-		fmt.Fprintf(cmd.OutOrStdout(), "API Key:   %s\n", config.MaskKey(p.APIKey))
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project:   %s\n", cfg.DefaultProject)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "API Key:   %s\n", config.MaskKey(p.APIKey))
 		if p.Subdomain != "" {
-			fmt.Fprintf(cmd.OutOrStdout(), "Subdomain: %s\n", p.Subdomain)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Subdomain: %s\n", p.Subdomain)
 		}
 		return nil
 	},

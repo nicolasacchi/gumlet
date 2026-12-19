@@ -3,15 +3,17 @@ package commands
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/nicolasacchi/gumlet/internal/client"
+	"github.com/nicolasacchi/gumlet/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -85,6 +87,9 @@ func runCLI(t *testing.T, args ...string) (string, error) {
 
 func TestDryRun_NoStateChangingRequestSent(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	if err := config.AddProject("p1", "k12345678", ""); err != nil {
+		t.Fatal(err)
+	}
 	rt := &recordingTransport{}
 	client.DefaultTransport = rt
 	t.Cleanup(func() { client.DefaultTransport = nil })
@@ -136,8 +141,14 @@ func TestDryRun_ReadsStillWork(t *testing.T) {
 func TestDryRun_ConfigWritesDoNotTouchFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
 	t.Cleanup(func() { dryRunFlag = false })
+	if err := config.AddProject("p1", "k12345678", ""); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(home, ".config", "gumlet", "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"config", "add", "p1", "--api-key", "k12345678", "--dry-run"},
 		{"config", "use", "p1", "--dry-run"},
@@ -147,15 +158,12 @@ func TestDryRun_ConfigWritesDoNotTouchFile(t *testing.T) {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
-	var found []string
-	filepath.WalkDir(home, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			found = append(found, p)
-		}
-		return nil
-	})
-	if len(found) != 0 {
-		t.Fatalf("dry-run wrote files: %v", found)
+	after, err := os.ReadFile(filepath.Join(home, ".config", "gumlet", "config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("dry-run changed the config file:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 }
 
@@ -179,5 +187,49 @@ func TestSourceUpdate_RequiresConfirm(t *testing.T) {
 	}
 	if len(rt.reqs) != 1 {
 		t.Fatalf("expected one request with --yes, got %v", rt.reqs)
+	}
+}
+
+func TestConfigDryRun_ValidatesProjectExists(t *testing.T) {
+	for _, seeded := range []bool{false, true} {
+		for _, verb := range []string{"use", "remove"} {
+			t.Run(fmt.Sprintf("%s seeded=%v", verb, seeded), func(t *testing.T) {
+				t.Setenv("HOME", t.TempDir())
+				t.Cleanup(func() { dryRunFlag = false })
+				if seeded {
+					if err := config.AddProject("other", "k12345678", ""); err != nil {
+						t.Fatal(err)
+					}
+				}
+				_, dryErr := runCLI(t, "--dry-run", "config", verb, "zz-not-a-project")
+				if dryErr == nil {
+					t.Fatal("dry-run must fail for a missing project")
+				}
+				if seeded && !strings.Contains(dryErr.Error(), "not found") {
+					t.Fatalf("unexpected error %v", dryErr)
+				}
+				_, realErr := runCLI(t, "--dry-run=false", "config", verb, "zz-not-a-project")
+				if realErr == nil || realErr.Error() != dryErr.Error() {
+					t.Fatalf("dry-run error %q must match real run error %v", dryErr, realErr)
+				}
+			})
+		}
+	}
+}
+
+func TestConfigDryRun_ExistingProjectSucceedsWithoutChange(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Cleanup(func() { dryRunFlag = false; configAPIKeyFlag = "" })
+	if _, err := runCLI(t, "--dry-run=false", "config", "add", "p1", "--api-key", "abcdefghijklmnop"); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"use", "remove"} {
+		out, err := runCLI(t, "--dry-run", "config", verb, "p1")
+		if err != nil || !strings.Contains(out, "no changes made") {
+			t.Fatalf("%s: out=%q err=%v", verb, out, err)
+		}
+	}
+	if err := config.CheckProjectExists("p1"); err != nil {
+		t.Fatalf("dry-run removed the project: %v", err)
 	}
 }

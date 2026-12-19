@@ -168,7 +168,7 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 	}
 
 	if c.dryRun && isWrite(method, readOnly) {
-		return nil, &DryRunError{Method: method, Path: redact.URL(rawURL), Body: strings.TrimSpace(string(redact.Body(bodyBytes)))}
+		return nil, &DryRunError{Method: method, Path: redact.URL(rawURL), Body: strings.TrimSpace(redact.Body(bodyBytes))}
 	}
 
 	if c.verbose {
@@ -183,7 +183,7 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	elapsed := time.Since(start)
 
 	respBody, err := io.ReadAll(resp.Body)
@@ -203,7 +203,7 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 		if c.verbose {
 			fmt.Fprintf(os.Stderr, "< Body: %s\n", redact.Body(respBody))
 		}
-		return nil, c.parseError(respBody, resp.StatusCode, rawURL)
+		return nil, c.parseError(respBody, resp.StatusCode)
 	}
 
 	if len(respBody) == 0 {
@@ -255,14 +255,14 @@ func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyByt
 		retryable := resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && idempotent)
 		if retryable {
 			if attempt == c.maxRetries {
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				return nil, &APIError{
 					StatusCode: resp.StatusCode,
 					Title:      http.StatusText(resp.StatusCode),
 					Detail:     fmt.Sprintf("failed after %d retries", c.maxRetries),
 				}
 			}
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			delay := retryDelay(attempt, resp.Header.Get("Retry-After"))
 			if c.verbose {
 				fmt.Fprintf(os.Stderr, "! %d %s, retrying in %s (attempt %d/%d)\n",
@@ -281,7 +281,7 @@ func (c *Client) doWithRetry(ctx context.Context, method, rawURL string, bodyByt
 	return nil, lastErr
 }
 
-func (c *Client) parseError(body []byte, statusCode int, rawURL string) *APIError {
+func (c *Client) parseError(body []byte, statusCode int) *APIError {
 	apiErr := &APIError{StatusCode: statusCode}
 
 	// Try common JSON error formats

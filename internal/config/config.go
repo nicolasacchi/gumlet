@@ -119,13 +119,23 @@ func AddProject(name, apiKey, subdomain string) error {
 	return saveConfigFile(cfg)
 }
 
-func RemoveProject(name string) error {
+// CheckProjectExists returns the same error the real remove/use operations
+// return when the named project is missing, without changing anything.
+func CheckProjectExists(name string) error {
 	cfg, err := loadConfigFile()
 	if err != nil {
 		return fmt.Errorf("no config file found")
 	}
-	if cfg.Projects == nil {
+	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)
+	}
+	return nil
+}
+
+func RemoveProject(name string) error {
+	cfg, err := loadConfigFile()
+	if err != nil {
+		return fmt.Errorf("no config file found")
 	}
 	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)
@@ -148,9 +158,6 @@ func SetDefaultProject(name string) error {
 	cfg, err := loadConfigFile()
 	if err != nil {
 		return fmt.Errorf("no config file found")
-	}
-	if cfg.Projects == nil {
-		return fmt.Errorf("project %q not found", name)
 	}
 	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)

@@ -31,7 +31,7 @@ func init() {
 		cmd.Flags().StringVar(&analyticsSourceID, "source-id", "", "Source ID to query (required)")
 		cmd.Flags().StringVar(&analyticsStart, "start", "", "Start date (YYYY-MM-DD, default: yesterday)")
 		cmd.Flags().StringVar(&analyticsEnd, "end", "", "End date (YYYY-MM-DD, default: today)")
-		cmd.MarkFlagRequired("source-id")
+		_ = cmd.MarkFlagRequired("source-id")
 	}
 }
 
@@ -44,7 +44,7 @@ var analyticsBandwidthCmd = &cobra.Command{
 	Use:   "bandwidth",
 	Short: "Bandwidth usage for a source",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics(cmd, "bandwidth")
+		return runAnalytics("bandwidth")
 	},
 }
 
@@ -52,7 +52,7 @@ var analyticsRequestsCmd = &cobra.Command{
 	Use:   "requests",
 	Short: "Request count metrics for a source",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics(cmd, "requests")
+		return runAnalytics("requests")
 	},
 }
 
@@ -60,12 +60,12 @@ var analyticsSummaryCmd = &cobra.Command{
 	Use:   "summary",
 	Short: "Combined analytics overview for a source",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics(cmd, "summary")
+		return runAnalytics("summary")
 	},
 }
 
-func runAnalytics(cmd *cobra.Command, analyticsType string) error {
-	c, err := getClient(cmd)
+func runAnalytics(analyticsType string) error {
+	c, err := getClient()
 	if err != nil {
 		return err
 	}
