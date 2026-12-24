@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/nicolasacchi/clicore/cobrahelp"
 	cliout "github.com/nicolasacchi/clicore/output"
 	"github.com/nicolasacchi/gumlet/internal/client"
 	"github.com/nicolasacchi/gumlet/internal/config"
@@ -46,7 +47,7 @@ func SetVersion(v string) {
 }
 
 func Execute() error {
-	err := rootCmd.Execute()
+	err := cobrahelp.Execute(rootCmd)
 	return handleDryRun(rootCmd.OutOrStdout(), err)
 }
 

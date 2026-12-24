@@ -105,7 +105,7 @@ gumlet source list --jq '#.{id:id,name:name}'  # Extract fields
 | 5 | Rate limited (429) |
 | 6 | Write refused — confirmation required (`write_locked`); re-run with `--yes` |
 
-Fleet-canonical table (`clicore/cierrors.ExitCodeFor`). **Changed:** auth was `3`, now `2`; HTTP 409 and 422 now exit `3` (were `1`); CLI usage errors surface via cobra (exit 1).
+Fleet-canonical table (`clicore/cierrors.ExitCodeFor`). **Changed:** auth was `3`, now `2`; HTTP 409 and 422 now exit `3` (were `1`); a refused flag value (`--batch-size 0`, an empty `--source-id`) exits `3`; other CLI usage errors surface via cobra (exit 1).
 
 Destructive verbs (`source update`, `source delete`, `cache purge`) refuse unless `--yes`/`--confirm`
 is passed (exit 6); `--dry-run` previews without sending. Automation must pass `--yes`.
@@ -171,7 +171,7 @@ gumlet cache purge --file urls.txt --batch-size 25
 | `--stdin` | Read URLs from stdin | |
 | `--path` | Path pattern (requires `--subdomain`) | |
 | `--dry-run` | Show URLs without purging | false |
-| `--batch-size` | URLs per API call | 50 |
+| `--batch-size` | URLs per API call (1 or more) | 50 |
 
 ### `analytics` — Usage Analytics
 
@@ -180,11 +180,12 @@ gumlet analytics bandwidth --source-id <id>                          # Last 24h
 gumlet analytics bandwidth --source-id <id> --start 2026-03-01 --end 2026-03-10
 gumlet analytics requests --source-id <id>
 gumlet analytics summary --source-id <id>                            # Combined overview
+gumlet analytics summary                                             # Whole account
 ```
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `--source-id` | Source to query (required) | |
+| `--source-id` | Source to query | The whole account, with a note on stderr |
 | `--start` | Start date (YYYY-MM-DD) | Yesterday |
 | `--end` | End date (YYYY-MM-DD) | Today |
 

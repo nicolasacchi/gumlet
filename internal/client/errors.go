@@ -14,7 +14,8 @@ type APIError struct {
 	Hint       string
 
 	// Kind classifies client-side guard errors raised before a request
-	// (StatusCode stays 0). Currently: "write_locked" (confirm gate).
+	// (StatusCode stays 0). Currently: "write_locked" (confirm gate) and
+	// "validation" (refused flag value).
 	Kind string
 }
 
@@ -42,6 +43,9 @@ func (e *APIError) Error() string {
 // ExitCode delegates to the fleet-canonical table (auth=2, validation=3,
 // not_found=4, rate_limited=5, write_locked=6, async_timeout=7, else 1).
 func (e *APIError) ExitCode() int {
+	if e.Kind == "validation" && e.StatusCode == 0 {
+		return 3 // the shared table knows validation by HTTP status only
+	}
 	return cierrors.ExitCodeFor(e.StatusCode, e.Kind)
 }
 
