@@ -22,7 +22,7 @@ func init() {
 	configCmd.AddCommand(configCurrentCmd)
 
 	configAddCmd.Flags().StringVar(&configAPIKeyFlag, "api-key", "", "API key for this project (required)")
-	configAddCmd.Flags().StringVar(&configSubdomainFlag, "subdomain", "", "Default subdomain for this project")
+	configAddCmd.Flags().StringVar(&configSubdomainFlag, "subdomain", "", "Default subdomain for this project (when omitted, an existing project keeps its own)")
 	_ = configAddCmd.MarkFlagRequired("api-key")
 }
 
@@ -143,21 +143,31 @@ var configCurrentCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if cfg.DefaultProject == "" {
+		name := cfg.DefaultProject
+		if projectFlag != "" {
+			if err := config.CheckProjectExists(projectFlag); err != nil {
+				return err
+			}
+			name = projectFlag
+		}
+		if name == "" {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No default project set")
 			return nil
 		}
-		p := cfg.Projects[cfg.DefaultProject]
+		p := cfg.Projects[name]
+		if p == nil {
+			return fmt.Errorf("default project %q not found in the config file", name)
+		}
 		if isJSONMode() {
 			row := map[string]any{
-				"name":      cfg.DefaultProject,
+				"name":      name,
 				"api_key":   config.MaskKey(p.APIKey),
 				"subdomain": p.Subdomain,
 			}
 			data, _ := json.Marshal(row)
 			return printData("", data)
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project:   %s\n", cfg.DefaultProject)
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Project:   %s\n", name)
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "API Key:   %s\n", config.MaskKey(p.APIKey))
 		if p.Subdomain != "" {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Subdomain: %s\n", p.Subdomain)

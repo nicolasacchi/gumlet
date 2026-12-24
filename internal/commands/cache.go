@@ -52,17 +52,20 @@ var cachePurgeCmd = &cobra.Command{
 	Long: `Purge one or more cached image URLs from Gumlet CDN.
 
 Examples:
-  gumlet cache purge --url https://mysub.gumlet.io/image.jpg
-  gumlet cache purge --urls https://a.gumlet.io/1.jpg,https://a.gumlet.io/2.jpg
-  gumlet cache purge --file urls.txt
-  cat urls.txt | gumlet cache purge --stdin
-  gumlet cache purge --path "/products/12345.jpg" -s mysub`,
+  gumlet cache purge --url https://mysub.gumlet.io/image.jpg --yes
+  gumlet cache purge --urls https://a.gumlet.io/1.jpg,https://a.gumlet.io/2.jpg --yes
+  gumlet cache purge --file urls.txt --dry-run
+  cat urls.txt | gumlet cache purge --stdin --yes
+  gumlet cache purge --path "/products/12345.jpg" -s mysub --yes`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// Checked before anything else: a batch of zero URLs would never end.
 		if cacheBatchSize < 1 {
 			return &client.APIError{Kind: "validation", Detail: fmt.Sprintf("--batch-size must be 1 or more, got %d", cacheBatchSize)}
 		}
-		subdomain := getSubdomain()
+		subdomain, err := getSubdomain()
+		if err != nil {
+			return err
+		}
 
 		urls, err := collectURLs(cacheURL, cacheURLs, cacheFile, cacheStdin, cachePath, subdomain)
 		if err != nil {

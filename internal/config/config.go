@@ -99,42 +99,82 @@ func resolveProject(cfg *Config, projectFlag string) *Project {
 	return nil
 }
 
-// LoadAPIKey resolves the API key from flag > env > config file.
+// projectFor returns the project to read settings from, nil when there is none.
+// A --project that is not in the file is an error: going on with the key of the
+// environment would use another account without a word.
+func projectFor(projectFlag string) (*Project, error) {
+	cfg, err := loadConfigFile()
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		if projectFlag != "" {
+			return nil, fmt.Errorf("project %q not found: there is no config file", projectFlag)
+		}
+		return nil, nil
+	}
+	p := resolveProject(cfg, projectFlag)
+	if p == nil && projectFlag != "" {
+		return nil, fmt.Errorf("project %q not found in the config file ('gumlet config list' shows the names)", projectFlag)
+	}
+	return p, nil
+}
+
+// envAPIKey returns the first API key set in the environment and its variable.
+func envAPIKey() (name, key string) {
+	for _, name := range []string{"GUMLET_API_KEY", "GUMLET_KEY"} {
+		if v := os.Getenv(name); v != "" {
+			return name, v
+		}
+	}
+	return "", ""
+}
+
+// LoadAPIKey resolves the API key from flag > env > config file. A --project
+// that does not exist is refused whatever the source of the key; when a key of
+// the environment overrides the one of the given project, stderr says so.
 func LoadAPIKey(flagValue, projectFlag string) (string, error) {
+	var p *Project
+	envName, envKey := envAPIKey()
+	if projectFlag != "" || (flagValue == "" && envKey == "") {
+		var err error
+		if p, err = projectFor(projectFlag); err != nil {
+			return "", err
+		}
+	}
 	if flagValue != "" {
 		return flagValue, nil
 	}
-	if v := os.Getenv("GUMLET_API_KEY"); v != "" {
-		return v, nil
-	}
-	if v := os.Getenv("GUMLET_KEY"); v != "" {
-		return v, nil
-	}
-	cfg, err := loadConfigFile()
-	if err == nil {
-		if p := resolveProject(cfg, projectFlag); p != nil && p.APIKey != "" {
-			return p.APIKey, nil
+	if envKey != "" {
+		if projectFlag != "" && p.APIKey != envKey {
+			fmt.Fprintf(os.Stderr, "warning: %s is set and wins over --project %s: the key of the environment is used; unset it to use the project\n", envName, projectFlag)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return envKey, nil
+	}
+	if p != nil && p.APIKey != "" {
+		return p.APIKey, nil
 	}
 	return "", fmt.Errorf("API key required: use --api-key flag, GUMLET_API_KEY env var, or run 'gumlet config add'")
 }
 
-// LoadSubdomain resolves the subdomain from flag > config file.
-func LoadSubdomain(flagValue, projectFlag string) string {
-	if flagValue != "" {
-		return flagValue
+// LoadSubdomain resolves the subdomain from flag > config file. It fails for a
+// --project that does not exist and for a file that cannot be read.
+func LoadSubdomain(flagValue, projectFlag string) (string, error) {
+	if flagValue != "" && projectFlag == "" {
+		return flagValue, nil
 	}
-	cfg, err := loadConfigFile()
-	if err == nil {
-		if p := resolveProject(cfg, projectFlag); p != nil && p.Subdomain != "" {
-			return p.Subdomain
-		}
+	p, err := projectFor(projectFlag)
+	if err != nil {
+		return "", err
 	}
-	return ""
+	if flagValue != "" || p == nil {
+		return flagValue, nil
+	}
+	return p.Subdomain, nil
 }
 
+// AddProject creates or updates a project. An empty subdomain keeps the stored
+// one, so that a new key does not erase it.
 func AddProject(name, apiKey, subdomain string) error {
 	cfg, err := configForAdd()
 	if err != nil {
@@ -143,9 +183,14 @@ func AddProject(name, apiKey, subdomain string) error {
 	if cfg.Projects == nil {
 		cfg.Projects = make(map[string]*Project)
 	}
-	cfg.Projects[name] = &Project{
-		APIKey:    apiKey,
-		Subdomain: subdomain,
+	p := cfg.Projects[name]
+	if p == nil {
+		p = &Project{}
+		cfg.Projects[name] = p
+	}
+	p.APIKey = apiKey
+	if subdomain != "" {
+		p.Subdomain = subdomain
 	}
 	if cfg.DefaultProject == "" {
 		cfg.DefaultProject = name

@@ -71,7 +71,7 @@ func getClient() (*client.Client, error) {
 	return c, nil
 }
 
-func getSubdomain() string {
+func getSubdomain() (string, error) {
 	return config.LoadSubdomain(subdomainFlag, projectFlag)
 }
 

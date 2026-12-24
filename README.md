@@ -29,7 +29,7 @@ export GUMLET_API_KEY=gumlet_xxxx
 gumlet source list
 
 # Purge a cached image
-gumlet cache purge --url https://example.gumlet.io/products/example.jpg -s example
+gumlet cache purge --url https://example.gumlet.io/products/example.jpg -s example --yes
 
 # Build a transform URL (no API call)
 gumlet transform url https://example.gumlet.io/img.jpg --width 400 --format webp --quality 80
@@ -62,6 +62,8 @@ subdomain = "example-staging"
 ```
 
 Switch projects: `gumlet --project staging source list`
+
+A `--project` that is not in the config file is an error, even when an environment key is set. The environment key still comes first: when it overrides the key of the `--project` you gave, a warning on stderr says so.
 
 ## Global Flags
 
@@ -115,11 +117,11 @@ is passed (exit 6); `--dry-run` previews without sending. Automation must pass `
 ### `config` — Configuration Management
 
 ```bash
-gumlet config add <name> --api-key <key> [--subdomain <sub>]
+gumlet config add <name> --api-key <key> [--subdomain <sub>]  # Without --subdomain, an existing project keeps its own
 gumlet config remove <name>
 gumlet config list
 gumlet config use <name>          # Set default project
-gumlet config current             # Show active project
+gumlet config current             # Show active project (--project if given)
 ```
 
 ### `source` — Image Source Management
@@ -127,40 +129,40 @@ gumlet config current             # Show active project
 ```bash
 gumlet source list                                    # List all sources
 gumlet source describe <source-id>                    # Source details
-gumlet source create --name my-source --type s3 \
+gumlet source create --name my-source --type s3 --namespace my-sub \
   --bucket my-bucket --region us-east-1 \
   --access-key AKID --secret-key SECRET               # Create S3 source
-gumlet source create --name web --type web_folder \
+gumlet source create --name web --type web_folder --namespace my-web \
   --origin-url https://example.com/images              # Create web source
-gumlet source update <id> --name new-name              # Update source
-gumlet source delete <id>                              # Delete source
+gumlet source update <id> --name new-name --yes        # Update source
+gumlet source delete <id> --yes                        # Delete source
 ```
 
-Source types: `s3`, `gcs`, `do_spaces`, `web_folder`, `custom`
+Source types: `s3`, `gcs`, `do_spaces`, `web_folder`, `custom`. `--namespace` is required and becomes `<namespace>.gumlet.io`.
 
 ### `cache` — Cache Purge
 
 ```bash
 # Single URL
-gumlet cache purge --url https://sub.gumlet.io/image.jpg
+gumlet cache purge --url https://sub.gumlet.io/image.jpg --yes
 
 # Multiple URLs
-gumlet cache purge --urls https://sub.gumlet.io/1.jpg,https://sub.gumlet.io/2.jpg
+gumlet cache purge --urls https://sub.gumlet.io/1.jpg,https://sub.gumlet.io/2.jpg --yes
 
 # From file (one URL per line)
-gumlet cache purge --file urls.txt
+gumlet cache purge --file urls.txt --yes
 
 # From stdin
-cat urls.txt | gumlet cache purge --stdin
+cat urls.txt | gumlet cache purge --stdin --yes
 
 # From path pattern (auto-constructs URL from subdomain)
-gumlet cache purge --path "/products/12345.jpg" -s example
+gumlet cache purge --path "/products/12345.jpg" -s example --yes
 
 # Dry run (show what would be purged)
 gumlet cache purge --dry-run --file urls.txt
 
 # Custom batch size
-gumlet cache purge --file urls.txt --batch-size 25
+gumlet cache purge --file urls.txt --batch-size 25 --yes
 ```
 
 | Flag | Description | Default |
