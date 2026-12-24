@@ -65,7 +65,10 @@ func TestLoadAPIKey_MissingKey(t *testing.T) {
 }
 
 func TestLoadSubdomain_FlagOverride(t *testing.T) {
-	sub := LoadSubdomain("my-sub", "")
+	sub, err := LoadSubdomain("my-sub", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if sub != "my-sub" {
 		t.Errorf("got %q, want %q", sub, "my-sub")
 	}
@@ -161,7 +164,10 @@ func TestLoadSubdomain_FromConfig(t *testing.T) {
 
 	AddProject("prod", "key1", "example")
 
-	sub := LoadSubdomain("", "")
+	sub, err := LoadSubdomain("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if sub != "example" {
 		t.Errorf("got %q, want %q", sub, "example")
 	}
