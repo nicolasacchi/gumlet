@@ -58,6 +58,10 @@ Examples:
   cat urls.txt | gumlet cache purge --stdin
   gumlet cache purge --path "/products/12345.jpg" -s mysub`,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// Checked before anything else: a batch of zero URLs would never end.
+		if cacheBatchSize < 1 {
+			return &client.APIError{Kind: "validation", Detail: fmt.Sprintf("--batch-size must be 1 or more, got %d", cacheBatchSize)}
+		}
 		subdomain := getSubdomain()
 
 		urls, err := collectURLs(cacheURL, cacheURLs, cacheFile, cacheStdin, cachePath, subdomain)

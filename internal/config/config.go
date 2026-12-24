@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,9 +35,40 @@ func loadConfigFile() (*Config, error) {
 	}
 	var cfg Config
 	if _, err := toml.DecodeFile(path, &cfg); err != nil {
-		return nil, err
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("cannot read %s, fix or move it first: %w", path, cliconfig.SafeParseError(err))
 	}
 	return &cfg, nil
+}
+
+// existingConfig loads the file for a command that needs one. A file that
+// cannot be read is reported as such, never as a missing file.
+func existingConfig() (*Config, error) {
+	cfg, err := loadConfigFile()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("no config file found — run 'gumlet config add' first")
+	}
+	return cfg, err
+}
+
+// configForAdd loads the file for config add, which may create it. It starts
+// from an empty config only when there is no file: a file that cannot be read
+// may hold the keys of other projects, so it must not be replaced.
+func configForAdd() (*Config, error) {
+	cfg, err := loadConfigFile()
+	if errors.Is(err, os.ErrNotExist) {
+		return &Config{}, nil
+	}
+	return cfg, err
+}
+
+// CheckAdd returns the error AddProject would return because of the present
+// file, without changing anything.
+func CheckAdd() error {
+	_, err := configForAdd()
+	return err
 }
 
 func saveConfigFile(cfg *Config) error {
@@ -83,6 +115,8 @@ func LoadAPIKey(flagValue, projectFlag string) (string, error) {
 		if p := resolveProject(cfg, projectFlag); p != nil && p.APIKey != "" {
 			return p.APIKey, nil
 		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
 	return "", fmt.Errorf("API key required: use --api-key flag, GUMLET_API_KEY env var, or run 'gumlet config add'")
 }
@@ -102,9 +136,9 @@ func LoadSubdomain(flagValue, projectFlag string) string {
 }
 
 func AddProject(name, apiKey, subdomain string) error {
-	cfg, err := loadConfigFile()
+	cfg, err := configForAdd()
 	if err != nil {
-		cfg = &Config{}
+		return err
 	}
 	if cfg.Projects == nil {
 		cfg.Projects = make(map[string]*Project)
@@ -122,9 +156,9 @@ func AddProject(name, apiKey, subdomain string) error {
 // CheckProjectExists returns the same error the real remove/use operations
 // return when the named project is missing, without changing anything.
 func CheckProjectExists(name string) error {
-	cfg, err := loadConfigFile()
+	cfg, err := existingConfig()
 	if err != nil {
-		return fmt.Errorf("no config file found")
+		return err
 	}
 	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)
@@ -133,9 +167,9 @@ func CheckProjectExists(name string) error {
 }
 
 func RemoveProject(name string) error {
-	cfg, err := loadConfigFile()
+	cfg, err := existingConfig()
 	if err != nil {
-		return fmt.Errorf("no config file found")
+		return err
 	}
 	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)
@@ -155,9 +189,9 @@ func RemoveProject(name string) error {
 }
 
 func SetDefaultProject(name string) error {
-	cfg, err := loadConfigFile()
+	cfg, err := existingConfig()
 	if err != nil {
-		return fmt.Errorf("no config file found")
+		return err
 	}
 	if _, ok := cfg.Projects[name]; !ok {
 		return fmt.Errorf("project %q not found", name)
@@ -167,7 +201,7 @@ func SetDefaultProject(name string) error {
 }
 
 func ListProjects() (*Config, error) {
-	return loadConfigFile()
+	return existingConfig()
 }
 
 func MaskKey(key string) string {

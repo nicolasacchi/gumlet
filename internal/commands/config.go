@@ -38,6 +38,9 @@ var configAddCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		name := args[0]
 		if dryRun() {
+			if err := config.CheckAdd(); err != nil {
+				return err
+			}
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "--dry-run: would add project %q (key: %s), no changes made\n", name, config.MaskKey(configAPIKeyFlag))
 			return nil
 		}
@@ -80,7 +83,7 @@ var configListCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.ListProjects()
 		if err != nil {
-			return fmt.Errorf("no config file found — run 'gumlet config add' first")
+			return err
 		}
 
 		if len(cfg.Projects) == 0 {
@@ -138,7 +141,7 @@ var configCurrentCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, err := config.ListProjects()
 		if err != nil {
-			return fmt.Errorf("no config file found")
+			return err
 		}
 		if cfg.DefaultProject == "" {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No default project set")

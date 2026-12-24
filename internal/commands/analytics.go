@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/nicolasacchi/gumlet/internal/client"
 	"github.com/spf13/cobra"
 )
 
@@ -28,10 +29,9 @@ func init() {
 	analyticsCmd.AddCommand(analyticsSummaryCmd)
 
 	for _, cmd := range []*cobra.Command{analyticsBandwidthCmd, analyticsRequestsCmd, analyticsSummaryCmd} {
-		cmd.Flags().StringVar(&analyticsSourceID, "source-id", "", "Source ID to query (required)")
+		cmd.Flags().StringVar(&analyticsSourceID, "source-id", "", "Source ID to query (default: the whole account)")
 		cmd.Flags().StringVar(&analyticsStart, "start", "", "Start date (YYYY-MM-DD, default: yesterday)")
 		cmd.Flags().StringVar(&analyticsEnd, "end", "", "End date (YYYY-MM-DD, default: today)")
-		_ = cmd.MarkFlagRequired("source-id")
 	}
 }
 
@@ -42,29 +42,34 @@ var analyticsCmd = &cobra.Command{
 
 var analyticsBandwidthCmd = &cobra.Command{
 	Use:   "bandwidth",
-	Short: "Bandwidth usage for a source",
+	Short: "Bandwidth usage for a source or the whole account",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics("bandwidth")
+		return runAnalytics(cmd, "bandwidth")
 	},
 }
 
 var analyticsRequestsCmd = &cobra.Command{
 	Use:   "requests",
-	Short: "Request count metrics for a source",
+	Short: "Request count metrics for a source or the whole account",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics("requests")
+		return runAnalytics(cmd, "requests")
 	},
 }
 
 var analyticsSummaryCmd = &cobra.Command{
 	Use:   "summary",
-	Short: "Combined analytics overview for a source",
+	Short: "Combined analytics overview for a source or the whole account",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runAnalytics("summary")
+		return runAnalytics(cmd, "summary")
 	},
 }
 
-func runAnalytics(analyticsType string) error {
+func runAnalytics(cmd *cobra.Command, analyticsType string) error {
+	// An empty id is most often an unset shell variable: refuse it, because
+	// without a source the numbers are those of the whole account.
+	if analyticsSourceID == "" && cmd.Flags().Changed("source-id") {
+		return &client.APIError{Kind: "validation", Detail: "--source-id is empty; leave the flag out for the whole account"}
+	}
 	c, err := getClient()
 	if err != nil {
 		return err
@@ -74,12 +79,19 @@ func runAnalytics(analyticsType string) error {
 	metrics := analyticsMetrics[analyticsType]
 
 	body := map[string]any{
-		"source_id": analyticsSourceID,
-		"metrics":   metrics,
+		"metrics": metrics,
 		"date_range": map[string]string{
 			"start_at": start,
 			"end_at":   end,
 		},
+	}
+
+	if analyticsSourceID != "" {
+		// The API reads the source only here; it ignores a top-level source_id
+		// and answers for the whole account.
+		body["filters"] = map[string]string{"source_id": analyticsSourceID}
+	} else {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "note: no --source-id: these numbers are for the whole account")
 	}
 
 	data, err := c.PostRead(context.Background(), "v1/image/analytics", body)
@@ -110,17 +122,21 @@ func flattenAnalyticsResponse(data json.RawMessage, metrics []string) (json.RawM
 		return data, nil // fallback: return as-is
 	}
 
-	// Collect all timestamps from the first metric
+	// Collect all timestamps from the first metric that has data
 	var firstMetric []analyticsPoint
+	known := false
 	for _, m := range metrics {
-		if pts, ok := raw[m]; ok {
+		pts, ok := raw[m]
+		known = known || ok
+		if len(pts) > 0 {
 			firstMetric = pts
 			break
 		}
 	}
-	if len(firstMetric) == 0 {
-		return data, nil
+	if !known {
+		return data, nil // not the expected answer: return as-is
 	}
+	// No data for the source or the dates gives an empty list of rows.
 
 	rows := make([]map[string]any, len(firstMetric))
 	for i, pt := range firstMetric {

@@ -217,6 +217,81 @@ func TestConfigDryRun_ValidatesProjectExists(t *testing.T) {
 	}
 }
 
+// A config file with a syntax error may hold other keys: no command may replace
+// it or call it missing.
+func TestConfig_BrokenFileIsReportedAndKept(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GUMLET_API_KEY", "")
+	t.Setenv("GUMLET_KEY", "")
+	t.Cleanup(func() { dryRunFlag = false; configAPIKeyFlag = "" })
+	dir := filepath.Join(home, ".config", "gumlet")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	broken := "[projects.old]\napi_key = \"old-key\"\nsubdomain = \"unclosed\n"
+	if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"config", "add", "new", "--api-key", "k12345678"},
+		{"config", "remove", "old"},
+		{"config", "use", "old"},
+		{"config", "list"},
+		{"config", "current"},
+		{"source", "list", "--api-key="},
+	} {
+		for _, dry := range []string{"--dry-run=false", "--dry-run"} {
+			_, err := runCLI(t, append([]string{dry}, args...)...)
+			if err == nil || !strings.Contains(err.Error(), "config.toml") || strings.Contains(err.Error(), "old-key") {
+				t.Errorf("%v %s: err = %v, want the file named", args, dry, err)
+			}
+			if got, _ := os.ReadFile(path); string(got) != broken {
+				t.Fatalf("%v %s: the file was changed:\n%s", args, dry, got)
+			}
+		}
+	}
+}
+
+// The parser quotes the text it stops at, and names the last key it read. Either
+// can be part of an API key.
+func TestConfig_BrokenFileErrorShowsNoKey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GUMLET_API_KEY", "")
+	t.Setenv("GUMLET_KEY", "")
+	t.Cleanup(func() { dryRunFlag = false; configAPIKeyFlag = "" })
+	dir := filepath.Join(home, ".config", "gumlet")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, line := range map[string]string{
+		"no quotes":        "api_key = SECRETVALUE1234",
+		"no opening quote": "api_key = SECRETVALUE1234\"",
+		"no equals sign":   "api_key SECRETVALUE1234",
+		"key on own line":  "SECRETVALUE1234=",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[projects.old]\n"+line+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{
+				{"config", "add", "new", "--api-key", "k12345678", "--dry-run=false"},
+				{"source", "list", "--api-key=", "--dry-run=false"},
+			} {
+				_, err := runCLI(t, args...)
+				if err == nil || !strings.Contains(err.Error(), "config.toml") || !strings.Contains(err.Error(), "line 2") {
+					t.Fatalf("%v: err = %v, want the file and the line", args, err)
+				}
+				if strings.Contains(err.Error(), "SEC") {
+					t.Errorf("%v: the error shows part of the key: %v", args, err)
+				}
+			}
+		})
+	}
+}
+
 func TestConfigDryRun_ExistingProjectSucceedsWithoutChange(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Cleanup(func() { dryRunFlag = false; configAPIKeyFlag = "" })
