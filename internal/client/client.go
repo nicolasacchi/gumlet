@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -168,13 +169,13 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 	}
 
 	if c.dryRun && isWrite(method, readOnly) {
-		return nil, &DryRunError{Method: method, Path: redact.URL(rawURL), Body: strings.TrimSpace(redact.Body(bodyBytes))}
+		return nil, &DryRunError{Method: method, Path: redact.URL(rawURL), Body: strings.TrimSpace(redactBody(bodyBytes))}
 	}
 
 	if c.verbose {
 		fmt.Fprintf(os.Stderr, "> %s %s\n", method, redact.URL(rawURL))
 		if len(bodyBytes) > 0 {
-			fmt.Fprintf(os.Stderr, "> Body: %s\n", redact.Body(bodyBytes))
+			fmt.Fprintf(os.Stderr, "> Body: %s\n", redactBody(bodyBytes))
 		}
 	}
 
@@ -201,7 +202,7 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if c.verbose {
-			fmt.Fprintf(os.Stderr, "< Body: %s\n", redact.Body(respBody))
+			fmt.Fprintf(os.Stderr, "< Body: %s\n", redactBody(respBody))
 		}
 		return nil, c.parseError(respBody, resp.StatusCode)
 	}
@@ -211,6 +212,15 @@ func (c *Client) doRequest(ctx context.Context, method, rawURL string, body io.R
 	}
 
 	return json.RawMessage(respBody), nil
+}
+
+// gumletSecret matches the credentials of a source config that the shared redact
+// package does not know. The value may hold escaped quotes, as a JSON key does.
+var gumletSecret = regexp.MustCompile(`"(access_key|service_account_key|azure_shared_token)"\s*:\s*"(?:[^"\\]|\\.)*"`)
+
+// redactBody masks the secrets and personal data of a body before it is printed.
+func redactBody(b []byte) string {
+	return redact.Body(gumletSecret.ReplaceAll(b, []byte(`"$1":"`+redact.Marker+`"`)))
 }
 
 func (c *Client) setHeaders(req *http.Request) {
@@ -291,6 +301,8 @@ func (c *Client) parseError(body []byte, statusCode int) *APIError {
 			apiErr.Detail = msg
 		} else if msg, ok := errResp["error"].(string); ok {
 			apiErr.Detail = msg
+		} else if obj, ok := errResp["error"].(map[string]any); ok {
+			apiErr.Detail = errorObjectText(obj)
 		}
 	}
 
@@ -309,6 +321,27 @@ func (c *Client) parseError(body []byte, statusCode int) *APIError {
 
 	apiErr.Hint = hintForError(statusCode)
 	return apiErr
+}
+
+// errorObjectText returns the text of {"error":{"code":"…","message":"…"}}:
+// "message (code)", or the one that is there.
+func errorObjectText(obj map[string]any) string {
+	msg, _ := obj["message"].(string)
+	var code string
+	switch v := obj["code"].(type) {
+	case string:
+		code = v
+	case float64:
+		code = strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	switch {
+	case msg == "":
+		return code
+	case code == "":
+		return msg
+	default:
+		return msg + " (" + code + ")"
+	}
 }
 
 func retryDelay(attempt int, retryAfter string) time.Duration {

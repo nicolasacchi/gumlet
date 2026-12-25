@@ -294,3 +294,40 @@ func TestRetryDelay_RetryAfterCapped(t *testing.T) {
 		t.Fatalf("got %s, want %s", d, MaxRetryAfter)
 	}
 }
+
+// The message of the API must reach the user, whatever the shape of the error.
+func TestParseError_Body(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"object", 400, `{"error":{"code":"invalid_date_range","message":"too long"}}`, "400: too long (invalid_date_range)"},
+		{"object without a code", 404, `{"error":{"message":"no such source"}}`, "404: no such source"},
+		{"object with a code only", 400, `{"error":{"code":"bad_id"}}`, "400: bad_id"},
+		{"object with a number as code", 400, `{"error":{"code":1002,"message":"bad id"}}`, "400: bad id (1002)"},
+		{"object with nothing known", 400, `{"error":{"x":1}}`, "400: Bad Request"},
+		{"string", 400, `{"error":"bad id"}`, "400: bad id"},
+		{"message", 400, `{"message":"bad id"}`, "400: bad id"},
+		{"empty", 400, ``, "400: Bad Request"},
+		{"not JSON", 404, `<html>`, "404: resource not found"},
+		{"401 object", 401, `{"error":{"code":"unauthorized","message":"bad key"}}`, "401: bad key (unauthorized)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+			_, err := New("key", srv.URL, false).Get(context.Background(), "/test", nil)
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.Error() != tt.want {
+				t.Fatalf("err = %v, want %s", err, tt.want)
+			}
+			if (tt.status == 401) != (apiErr.Hint != "") {
+				t.Errorf("hint = %q", apiErr.Hint)
+			}
+		})
+	}
+}
