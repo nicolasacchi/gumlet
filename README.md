@@ -129,16 +129,20 @@ gumlet config current             # Show active project (--project if given)
 ```bash
 gumlet source list                                    # List all sources
 gumlet source describe <source-id>                    # Source details
-gumlet source create --name my-source --type s3 --namespace my-sub \
+gumlet source create --type aws --namespace my-sub \
   --bucket my-bucket --region us-east-1 \
   --access-key AKID --secret-key SECRET               # Create S3 source
-gumlet source create --name web --type web_folder --namespace my-web \
+gumlet source create --type webfolder --namespace my-web \
   --origin-url https://example.com/images              # Create web source
-gumlet source update <id> --name new-name --yes        # Update source
+gumlet source create --type gcs --namespace my-gcs \
+  --bucket my-bucket --service-account-key-file key.json  # Create Google Cloud Storage source
+gumlet source update <id> --origin-url https://example.com/img --yes  # Change the origin (webfolder only)
 gumlet source delete <id> --yes                        # Delete source
 ```
 
-Source types: `s3`, `gcs`, `do_spaces`, `web_folder`, `custom`. `--namespace` is required and becomes `<namespace>.gumlet.io`.
+Source types: `webfolder` (or `web_folder`), `aws` (or `s3`), `dostorage` (or `do_spaces`) and `gcs`. Each needs all of its flags; a missing one, or one that the type does not use, exits 3 before the call. `custom` is gone: the API has no such type. `--namespace` is required and becomes `<namespace>.gumlet.io`.
+
+`source update --origin-url` reads the source first and refuses a type other than `webfolder`. `source update` exits 1 when the answer does not show the new value. Its `--name` is in the request example of the API reference, but not in the list of fields, and the answers may not show a name: the command can exit 1 even when the API accepted it. For `source create`, `--name` and `--cdn-type` are not in the reference, so the API may ignore them.
 
 ### `cache` — Cache Purge
 
@@ -155,7 +159,7 @@ gumlet cache purge --file urls.txt --yes
 # From stdin
 cat urls.txt | gumlet cache purge --stdin --yes
 
-# From path pattern (auto-constructs URL from subdomain)
+# From the path of an image
 gumlet cache purge --path "/products/12345.jpg" -s example --yes
 
 # Dry run (show what would be purged)
@@ -171,9 +175,13 @@ gumlet cache purge --file urls.txt --batch-size 25 --yes
 | `--urls` | Comma-separated URLs | |
 | `--file` | File with URLs (one per line) | |
 | `--stdin` | Read URLs from stdin | |
-| `--path` | Path pattern (requires `--subdomain`) | |
-| `--dry-run` | Show URLs without purging | false |
+| `--path` | Path of one image (requires a subdomain) | |
+| `--dry-run` | Show the paths without purging | false |
 | `--batch-size` | URLs per API call (1 or more) | 50 |
+
+The API takes image paths, so gumlet drops the host and the query parameters of each URL. One call covers one source: a `*.gumlet.io` URL of another subdomain than `--subdomain` (or the configured one) exits 3. For URLs on a custom domain, give `--subdomain` with the subdomain of their source. A path that names no image (empty, or made only of slashes, dots and `*`, also when percent-encoded) exits 3, because the same API call can purge a whole source.
+
+`status` is what the API answers. `pending` means that the purge was accepted, not that it is done. An answer without a status counts as failed.
 
 ### `analytics` — Usage Analytics
 
@@ -184,6 +192,8 @@ gumlet analytics requests --source-id <id>
 gumlet analytics summary --source-id <id>                            # Combined overview
 gumlet analytics summary                                             # Whole account
 ```
+
+The API accepts at most 2 months between `--start` and `--end`.
 
 | Flag | Description | Default |
 |------|-------------|---------|

@@ -43,6 +43,7 @@ var commandColumns = map[string][]ColumnDef{
 	},
 	"cache.purge": {
 		{Header: "URL", Key: "url"},
+		{Header: "PATH", Key: "path"},
 		{Header: "STATUS", Key: "status"},
 	},
 	"config.list": {

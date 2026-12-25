@@ -16,6 +16,9 @@ var (
 	analyticsEnd      string
 )
 
+// analyticsRangeHelp is a limit of the API, which answers 400 beyond it.
+const analyticsRangeHelp = "At most 2 months between --start and --end; for more, run the command once per period."
+
 var analyticsMetrics = map[string][]string{
 	"bandwidth": {"bandwidth_consumption"},
 	"requests":  {"requests_count"},
@@ -38,11 +41,13 @@ func init() {
 var analyticsCmd = &cobra.Command{
 	Use:   "analytics",
 	Short: "Query image analytics and usage",
+	Long:  "Query image analytics and usage.\n\n" + analyticsRangeHelp,
 }
 
 var analyticsBandwidthCmd = &cobra.Command{
 	Use:   "bandwidth",
 	Short: "Bandwidth usage for a source or the whole account",
+	Long:  "Bandwidth usage for a source or the whole account.\n\n" + analyticsRangeHelp,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runAnalytics(cmd, "bandwidth")
 	},
@@ -51,6 +56,7 @@ var analyticsBandwidthCmd = &cobra.Command{
 var analyticsRequestsCmd = &cobra.Command{
 	Use:   "requests",
 	Short: "Request count metrics for a source or the whole account",
+	Long:  "Request count metrics for a source or the whole account.\n\n" + analyticsRangeHelp,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runAnalytics(cmd, "requests")
 	},
@@ -59,6 +65,7 @@ var analyticsRequestsCmd = &cobra.Command{
 var analyticsSummaryCmd = &cobra.Command{
 	Use:   "summary",
 	Short: "Combined analytics overview for a source or the whole account",
+	Long:  "Combined analytics overview for a source or the whole account.\n\n" + analyticsRangeHelp,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runAnalytics(cmd, "summary")
 	},

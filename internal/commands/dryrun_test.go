@@ -106,6 +106,7 @@ func TestDryRun_NoStateChangingRequestSent(t *testing.T) {
 
 	for name, args := range dryRunWriteCmds {
 		rt.reqs = nil
+		resetAll(rootCmd) // create and update share variables
 		full := append([]string{"--api-key", "k", "--dry-run"}, args...)
 		out, err := runCLI(t, full...)
 		if err != nil {
@@ -173,6 +174,7 @@ func TestSourceUpdate_RequiresConfirm(t *testing.T) {
 	client.DefaultTransport = rt
 	t.Cleanup(func() { client.DefaultTransport = nil; yesFlag = false; dryRunFlag = false })
 
+	resetAll(rootCmd)
 	_, err := runCLI(t, "--api-key", "k", "--yes=false", "--dry-run=false", "source", "update", "src1", "--name", "n2")
 	var apiErr *client.APIError
 	if !errors.As(err, &apiErr) || apiErr.ExitCode() != 6 {
@@ -182,7 +184,8 @@ func TestSourceUpdate_RequiresConfirm(t *testing.T) {
 		t.Fatalf("request sent without --yes: %v", rt.reqs)
 	}
 
-	if _, err := runCLI(t, "--api-key", "k", "--yes", "--dry-run=false", "source", "update", "src1", "--name", "n2"); err != nil {
+	// The fake answers {}, which does not show the new name.
+	if _, err := runCLI(t, "--api-key", "k", "--yes", "--dry-run=false", "source", "update", "src1", "--name", "n2"); err == nil || !strings.Contains(err.Error(), "does not show the new name") {
 		t.Fatalf("with --yes: %v", err)
 	}
 	if len(rt.reqs) != 1 {

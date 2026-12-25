@@ -42,3 +42,8 @@ func requireConfirm(action string) error {
 // dryRun reports whether --dry-run was passed; gated verbs should print their
 // intended mutation and return nil (exit 0) without sending a request.
 func dryRun() bool { return dryRunFlag }
+
+// validationError refuses the arguments (exit 3) before any request is sent.
+func validationError(detail, hint string) error {
+	return &client.APIError{Kind: "validation", Detail: detail, Hint: hint}
+}
