@@ -34,7 +34,7 @@ purge caches, query analytics, and build transform URLs.
 
 Usage examples:
   gumlet source list
-  gumlet cache purge --url https://mysub.gumlet.io/image.jpg
+  gumlet cache purge --url https://mysub.gumlet.io/image.jpg --yes
   gumlet analytics summary --source-id abc123
   gumlet transform url https://mysub.gumlet.io/image.jpg --width 300 --format webp`,
 	SilenceUsage:  true,
