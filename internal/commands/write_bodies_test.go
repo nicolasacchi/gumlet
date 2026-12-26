@@ -146,6 +146,8 @@ func TestCachePurgeRefuses(t *testing.T) {
 		{"has no image path", []string{"--url", "https://ns.gumlet.io/%2A%2A/*.*"}},
 		{"is not an http(s) URL", []string{"--url", "ns.gumlet.io/1.jpg"}},
 		{"is not an http(s) URL", []string{"--url", "/1.jpg", "-s", "ns"}},
+		{"write a literal % as %25", []string{"--path", "/50%.jpg", "-s", "ns"}},
+		{"write a literal % as %25", []string{"--url", "https://ns.gumlet.io/50%.jpg"}},
 		{"not a URL", []string{"--path", "https://ns.gumlet.io/1.jpg", "-s", "ns"}},
 	} {
 		for _, mode := range []string{"--yes", "--dry-run"} {
@@ -169,7 +171,7 @@ func TestSourceUpdateBody(t *testing.T) {
 	}
 
 	// The API answers with the old value: this is not a success.
-	if _, err := runWrite(t, &fakeAPI{get: webfolder, post: webfolder}, append(args, "--yes")...); err == nil || !strings.Contains(err.Error(), "does not show the new origin URL") {
+	if _, err := runWrite(t, &fakeAPI{get: webfolder, post: webfolder}, append(args, "--yes")...); !errors.As(err, new(*ReportedError)) || !strings.Contains(err.Error(), "does not show the new origin URL") {
 		t.Errorf("want an unconfirmed update, got %v", err)
 	}
 	named := &fakeAPI{post: `{"name":"n2"}`}

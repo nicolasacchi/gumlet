@@ -311,7 +311,7 @@ func confirmSourceUpdate(data json.RawMessage, id string) error {
 		unconfirmed = append(unconfirmed, "origin URL")
 	}
 	if len(unconfirmed) > 0 {
-		return fmt.Errorf("the API accepted the request, but its answer does not show the new %s: check with gumlet source describe %s", strings.Join(unconfirmed, " and "), id)
+		return &ReportedError{fmt.Sprintf("the API accepted the request, but its answer does not show the new %s: check with gumlet source describe %s", strings.Join(unconfirmed, " and "), id)}
 	}
 	return nil
 }

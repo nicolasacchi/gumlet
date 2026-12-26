@@ -185,7 +185,7 @@ func TestSourceUpdate_RequiresConfirm(t *testing.T) {
 	}
 
 	// The fake answers {}, which does not show the new name.
-	if _, err := runCLI(t, "--api-key", "k", "--yes", "--dry-run=false", "source", "update", "src1", "--name", "n2"); err == nil || !strings.Contains(err.Error(), "does not show the new name") {
+	if _, err := runCLI(t, "--api-key", "k", "--yes", "--dry-run=false", "source", "update", "src1", "--name", "n2"); !errors.As(err, new(*ReportedError)) || !strings.Contains(err.Error(), "does not show the new name") {
 		t.Fatalf("with --yes: %v", err)
 	}
 	if len(rt.reqs) != 1 {
