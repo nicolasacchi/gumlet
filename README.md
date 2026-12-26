@@ -179,7 +179,7 @@ gumlet cache purge --file urls.txt --batch-size 25 --yes
 | `--dry-run` | Show the paths without purging | false |
 | `--batch-size` | URLs per API call (1 or more) | 50 |
 
-The API takes image paths, so gumlet drops the host and the query parameters of each URL. One call covers one source: a `*.gumlet.io` URL of another subdomain than `--subdomain` (or the configured one) exits 3. For URLs on a custom domain, give `--subdomain` with the subdomain of their source. A path that names no image (empty, or made only of slashes, dots and `*`, also when percent-encoded) exits 3, because the same API call can purge a whole source.
+The API takes image paths, so gumlet drops the host and the query parameters of each URL. Write a literal `%` in a path or URL as `%25`. One call covers one source: a `*.gumlet.io` URL of another subdomain than `--subdomain` (or the configured one) exits 3. For URLs on a custom domain, give `--subdomain` with the subdomain of their source. A path that names no image (empty, or made only of slashes, dots and `*`, also when percent-encoded) exits 3, because the same API call can purge a whole source.
 
 `status` is what the API answers. `pending` means that the purge was accepted, not that it is done. An answer without a status counts as failed.
 

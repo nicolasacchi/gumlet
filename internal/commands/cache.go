@@ -136,7 +136,7 @@ Examples:
 			}
 		}
 		if failures > 0 {
-			return fmt.Errorf("%d of %d URLs failed to purge", failures, len(results))
+			return &ReportedError{fmt.Sprintf("%d of %d URLs failed to purge", failures, len(results))}
 		}
 		return nil
 	},
@@ -212,6 +212,10 @@ func purgeImages(urls []string, subdomain string, explicit bool) (string, []Purg
 	images := make([]PurgeResult, 0, len(urls))
 	for _, raw := range urls {
 		u, err := url.Parse(raw)
+		var badEscape url.EscapeError
+		if errors.As(err, &badEscape) {
+			return "", nil, validationError(fmt.Sprintf("%q has a %% that starts no escape", raw), "write a literal % as %25")
+		}
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return "", nil, validationError(fmt.Sprintf("%q is not an http(s) URL", raw), "use --path for a path")
 		}
